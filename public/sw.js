@@ -1,6 +1,6 @@
 // ClipGuru service worker. Deliberately small: it never caches the app or its data (videos, drafts and
 // sign-in must always be live). It only shows a friendly offline page when a page can't load.
-const CACHE = "clipguru-offline-v1";
+const CACHE = "clipguru-offline-v2"; // bump whenever offline.html or this file changes
 const OFFLINE_URL = "/offline.html";
 const OFFLINE_ICON = "/icons/icon-192.png";
 
@@ -32,7 +32,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.mode !== "navigate") return; // everything else goes straight to the network
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return; // sign-in callbacks etc.
+  // Sign-in callbacks, Instagram connect, downloads: straight through, exactly once. With navigation preload on,
+  // returning without respondWith makes the browser drop the preload and fetch again, and OAuth codes are single-use.
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(event.preloadResponse.then((r) => r || fetch(request)));
+    return;
+  }
   event.respondWith(
     (async () => {
       try {
