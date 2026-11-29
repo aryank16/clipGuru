@@ -91,10 +91,23 @@ describe("storyboard helpers", () => {
     expect(out.map((s) => s.type)).toEqual(["scene3d", "title", "scene3d", "summary"]);
     expect(out[3]).toEqual({ type: "summary", narration: "C moves fast.", heading: "C", points: [{ text: "C", cue: "moves" }] });
     expect(types.sceneSchema.safeParse(out[3]).success).toBe(true);
+    // A 3D scene with a long narration (too slow to render) becomes a summary and doesn't use up a 3D slot.
+    const long = { ...three("L"), narration: "L moves fast. ".repeat(20).trim() };
+    expect(types.cap3d([long, three("A"), three("B")]).map((s) => s.type)).toEqual(["summary", "scene3d", "scene3d"]);
     // An edited storyboard saved through the API is capped the same way.
     const { parseStoryboard } = await import("./schemas");
     const saved = parseStoryboard({ topic: "t", title: "T", scenes: [three("A"), three("B"), three("C"), three("D")] });
     expect(saved.scenes.map((s) => s.type)).toEqual(["scene3d", "scene3d", "summary", "summary"]);
+  });
+
+  it("accepts the 3D model library presets", () => {
+    expect(types.MAX_3D_NARRATION).toBeGreaterThanOrEqual(200);
+    for (const preset of ["dna", "cell", "heart", "brain", "rocket", "highway", "hourglass"]) {
+      const s = writer.toScene({ type: "scene3d", narration: "It moves fast.", heading: "H", preset: preset.toUpperCase(), items: [{ label: "A", cue: "moves" }] });
+      expect(s).toMatchObject({ type: "scene3d", preset });
+      expect(types.sceneSchema.safeParse(s).success).toBe(true);
+      expect(s && types.sceneVisual(s)).toMatch(/^3D /);
+    }
   });
 
   it("rejects a 3D scene with an unknown preset or no items", () => {
@@ -205,6 +218,37 @@ describe("storyboard recovery", () => {
     const out = await svc().save(A, p.id, { rev: v1.rev, baseVersion: 1, storyboard: sb });
     expect(out.version).toMatchObject({ version: 2, changedScenes: [1] });
     expect((await svc().get(A, p.id)).storyboard.scenes[1].narration).toBe("Light bends in raindrops.");
+  });
+
+  it("a slow save whose version was cleared can no longer move the project", async () => {
+    const p = await projectWithBrief();
+    const v1 = await svc().generate(A, p.id, p.rev);
+    // A slow save inserted version 2 and hasn't updated the project yet.
+    const mine = await repo.memoryStoryboards.get(A, p.id, 1);
+    await repo.memoryStoryboards.insert({ ...mine!, id: "slow", version: 2, parentVersion: 1 });
+    // It wakes up right after this save has cleared its version and inserted a new one.
+    let slowMoved: unknown = "not yet";
+    let inserts = 0;
+    const storyboards = {
+      ...repo.memoryStoryboards,
+      insert: async (r: Parameters<typeof repo.memoryStoryboards.insert>[0]) => {
+        const ok = await repo.memoryStoryboards.insert(r);
+        if (++inserts === 2) {
+          slowMoved = await projects.memoryProjects.update(A, p.id, v1.rev, { currentVersion: 2 }, new Date());
+          if (!slowMoved) await repo.memoryStoryboards.remove(A, "slow"); // what a losing save does
+        }
+        return ok;
+      },
+    };
+    const racing = svcMod.storyboardService({ projects: projects.memoryProjects, storyboards, writer: writer.geminiWriter });
+    const sb = structuredClone(v1.version.storyboard);
+    sb.scenes[1].narration = "Light bends in raindrops.";
+    const out = await racing.save(A, p.id, { rev: v1.rev, baseVersion: 1, storyboard: sb });
+    expect(slowMoved).toBeNull();
+    const project = (await projects.memoryProjects.get(A, p.id))!;
+    expect(project.rev).toBe(out.rev);
+    const current = await repo.memoryStoryboards.get(A, p.id, project.currentVersion);
+    expect(current?.storyboard.scenes[1].narration).toBe("Light bends in raindrops.");
   });
 });
 

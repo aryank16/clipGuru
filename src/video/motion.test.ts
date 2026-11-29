@@ -5,6 +5,45 @@ vi.mock("@remotion/fonts", () => ({ loadFont: () => Promise.resolve() }));
 import { keyWordIndex } from "./components/Text";
 import { transitionAfter } from "./components/motion";
 import { increasing, MIN_BEAT, spreadCues } from "./three/cues";
+import { MODELS } from "./three/models";
+import { timeline } from "./three/Highway";
+import { headingLines } from "./scenes/Scene3DScene";
+import { PRESETS_3D } from "@/lib/storyboard/types";
+
+describe("3D model library", () => {
+  it("has a shot for every preset the writer can pick", () => {
+    const readyMade = ["impact", "orbit", "globe", "molecule", "stack"];
+    for (const p of PRESETS_3D) expect(readyMade.includes(p) || p in MODELS).toBe(true);
+  });
+
+  it("times bullet time so the bullet hits on the second cue and holds until the third", () => {
+    const tl = timeline(420, [60, 150, 300]);
+    const hit = tl.sim.findIndex((t) => t - tl.fireSim >= tl.toHit);
+    expect(Math.abs(hit - 150)).toBeLessThanOrEqual(3);
+    expect(tl.backAt).toBeGreaterThanOrEqual(300);
+    // Simulated time never runs backwards.
+    expect(tl.sim.every((t, i) => i === 0 || t > tl.sim[i - 1])).toBe(true);
+  });
+
+  it("estimates how many lines a 3D heading wraps to", () => {
+    expect(headingLines("Inside a cell")).toBe(1);
+    expect(headingLines("The pump that never stops")).toBe(2);
+    expect(headingLines("A much longer heading that runs to three full lines here")).toBe(3);
+  });
+
+  it("lands the hit inside a short scene with one late cue", () => {
+    const tl = timeline(120, [100]);
+    const hit = tl.sim.findIndex((t) => t - tl.fireSim >= tl.toHit);
+    expect(hit).toBeGreaterThan(0);
+    expect(hit).toBeLessThanOrEqual(120 - 40);
+  });
+
+  it("still works with a single cue", () => {
+    const tl = timeline(200, [40]);
+    expect(Number.isFinite(tl.backAt)).toBe(true);
+    expect(tl.sim.findIndex((t) => t - tl.fireSim >= tl.toHit)).toBeGreaterThan(40);
+  });
+});
 
 describe("3D cue timing", () => {
   it("spreads cues that land on the same frame, keeping their order", () => {
@@ -33,5 +72,17 @@ describe("kinetic headings", () => {
 describe("scene transitions", () => {
   it("varies the transition between scenes, the same way every render", () => {
     expect([0, 1, 2, 3, 4].map(transitionAfter)).toEqual(["push", "zoom", "wipe", "rise", "push"]);
+  });
+});
+
+describe("text fitting", () => {
+  it("shrinks long titles and long stat values", async () => {
+    const { titleSize } = await import("./scenes/TitleScene");
+    const { statSize } = await import("./scenes/StatScene");
+    expect(titleSize("How rainbows form")).toBe(96);
+    expect(titleSize("x".repeat(80))).toBeLessThan(titleSize("x".repeat(30)));
+    expect(statSize("72%")).toBe(230);
+    expect(statSize("149.6M km")).toBeLessThan(230);
+    expect(statSize("x".repeat(16))).toBe(110);
   });
 });

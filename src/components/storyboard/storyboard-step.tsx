@@ -27,6 +27,12 @@ import { StepTabs } from "@/components/idea/step-tabs";
 import { Button } from "@/components/ui/button";
 import { lengthRange, toBrief, VIDEO_LENGTHS } from "@/lib/brief";
 import { CHAT_TEXT_MAX, type ChatMessage } from "@/lib/chat/types";
+import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input, Textarea } from "@/components/ui/input";
+import { Pressable } from "@/components/ui/pressable";
+import { Spinner } from "@/components/ui/spinner";
+import { TextButton } from "@/components/ui/text-button";
 import { cn } from "@/lib/cn";
 import { canPost, type Project } from "@/lib/projects/types";
 import {
@@ -49,7 +55,7 @@ import type { PreviewHandle } from "./preview-player";
 // The player and the scenes only run in the browser.
 const PreviewPlayer = dynamic(() => import("./preview-player"), {
   ssr: false,
-  loading: () => <div className="aspect-[9/16] w-full animate-pulse rounded-lg bg-paper" />,
+  loading: () => <div className="aspect-[9/16] w-full animate-pulse rounded-lg bg-canvas" />,
 });
 
 type Saved = { version: StoryboardVersion; rev: number; warnings: string[]; project?: Project };
@@ -94,10 +100,16 @@ export function StoryboardStep({
   project,
   initialVersion,
   initialMessages,
+  videosLeft = null,
+  testVoice = false,
 }: {
   project: Project;
   initialVersion: StoryboardVersion;
   initialMessages: ChatMessage[];
+  /** Videos the person can still make this month; null when there is no limit. */
+  videosLeft?: number | null;
+  /** The dev preview's free test voice is on: the video gets soft ticks instead of speech. */
+  testVoice?: boolean;
 }) {
   const [version, setVersion] = useState(initialVersion);
   const [storyboard, setStoryboard] = useState<Storyboard>(initialVersion.storyboard);
@@ -370,17 +382,17 @@ export function StoryboardStep({
     <div className="flex flex-col gap-6 lg:gap-10">
       <StepTabs current="storyboard" projectId={project.id} hasStoryboard hasVideo={project.step === "generate" || project.step === "post"} canPost={canPost(project)} />
 
-      <header className="flex flex-col gap-3 border-b border-hairline pb-6">
+      <header className="flex flex-col gap-3 border-b border-line pb-6">
         <span className="eyebrow">
           Step 2 · Storyboard · {scenes.length} scenes · about {formatDuration(seconds)}
         </span>
         <h1 className="break-words font-display text-3xl font-black uppercase leading-[0.95] tracking-tight sm:text-5xl">
           {project.title}
         </h1>
-        <p className="max-w-2xl text-taupe">
+        <p className="max-w-2xl text-muted">
           Read it through. Edit any line, get a fresh take on a scene, or ask for changes below.
         </p>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs uppercase tracking-wide text-taupe">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs uppercase tracking-wide text-muted">
           <span>
             Version {version.version} · {version.createdBy === "ai" ? "written by ClipGuru" : "edited by you"}
           </span>
@@ -397,17 +409,17 @@ export function StoryboardStep({
           {notice && (
             <div
               role="alert"
-              className="flex items-start justify-between gap-3 rounded-lg border border-sand-gold bg-sand-gold/15 px-4 py-3 text-sm text-espresso"
+              className="flex items-start justify-between gap-3 rounded-lg border border-accent bg-accent/15 px-4 py-3 text-sm text-ink"
             >
               <span>{notice}</span>
-              <button
-                type="button"
+              <IconButton
+                size="md"
+                tone="muted"
+                label="Dismiss"
+                icon={<X className="size-4" />}
                 onClick={() => setNotice(null)}
-                className="-my-2 -mr-2 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-taupe hover:text-espresso"
-              >
-                <X className="size-4" />
-                <span className="sr-only">Dismiss</span>
-              </button>
+                className="-my-2 -mr-2 rounded-md"
+              />
             </div>
           )}
           <ol className="flex flex-col gap-4" aria-label="Scenes">
@@ -448,9 +460,9 @@ export function StoryboardStep({
           <section
             ref={previewBox}
             aria-label="Preview"
-            className="scroll-mt-24 flex flex-col gap-3 rounded-xl border border-hairline bg-surface-warm/60 p-4"
+            className="scroll-mt-24 flex flex-col gap-3 rounded-xl border border-line bg-surface-sunken/60 p-4"
           >
-            <div className="flex items-center justify-between gap-2 font-mono text-xs uppercase tracking-wider text-taupe">
+            <div className="flex items-center justify-between gap-2 font-mono text-xs uppercase tracking-wider text-muted">
               <span>9:16 reel preview</span>
               <span>Scene {String(playing + 1).padStart(2, "0")}</span>
             </div>
@@ -465,8 +477,8 @@ export function StoryboardStep({
               />
             </div>
             {voice ? (
-              <p className="flex items-center justify-center gap-1.5 text-center text-xs text-taupe" role="status">
-                <Mic className="size-3.5 text-sand-gold" aria-hidden />
+              <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted" role="status">
+                <Mic className="size-3.5 text-accent" aria-hidden />
                 With {voice.voiceName}&rsquo;s voice · {formatDuration(Math.floor(voice.durationSec))}. Press play to listen.
               </p>
             ) : (
@@ -481,7 +493,7 @@ export function StoryboardStep({
                   {recording ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Mic className="size-4" aria-hidden />}
                   {recording ? `Recording ${voiceName}…` : `Listen with ${voiceName}’s voice`}
                 </Button>
-                <p className="text-center text-xs text-taupe" role="status">
+                <p className="text-center text-xs text-muted" role="status">
                   {voiceError?.key === voiceKey ? (
                     <span className="text-danger">{voiceError.text}</span>
                   ) : recording ? (
@@ -505,13 +517,24 @@ export function StoryboardStep({
               {making ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
               {generating ? "See video progress" : "Generate video"} {!making && <ArrowRight className="size-4" />}
             </Button>
-            <p className="text-center text-sm text-taupe" role="status">
+            <p className="text-center text-sm text-muted" role="status">
               {makeError ? (
                 <span className="text-danger">{makeError}</span>
               ) : generating ? (
                 "Your video is being made."
               ) : (
-                `Makes the MP4 with ${voiceName}’s voice. Takes a few minutes.`
+                <>
+                  {testVoice
+                    ? "Makes the MP4 with the test voice (soft ticks, no speech). Takes a few minutes."
+                    : `Makes the MP4 with ${voiceName}’s voice. Takes a few minutes.`}
+                  {videosLeft !== null && (
+                    <span className="block">
+                      {videosLeft === 0
+                        ? "You’ve used this month’s videos."
+                        : `${videosLeft} ${videosLeft === 1 ? "video" : "videos"} left this month.`}
+                    </span>
+                  )}
+                </>
               )}
             </p>
           </div>
@@ -520,10 +543,16 @@ export function StoryboardStep({
 
       {!generateInView ? (
         <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 px-4 lg:hidden">
-          <div className="mx-auto flex max-w-md items-center gap-3 rounded-xl border border-hairline bg-surface/95 p-2 pl-4 shadow-[0_8px_24px_-12px_rgba(32,30,28,0.35)] backdrop-blur">
-            <p className="min-w-0 flex-1 truncate text-sm text-taupe">
-              {generating ? "Your video is being made." : `${scenes.length} scenes · ${voiceName}’s voice`}
-            </p>
+          <div className="mx-auto flex max-w-md items-center gap-3 rounded-xl border border-line bg-surface/95 p-2 pl-4 shadow-float backdrop-blur">
+            {makeError ? (
+              <p role="alert" className="min-w-0 flex-1 text-xs leading-snug text-danger">
+                {makeError}
+              </p>
+            ) : (
+              <p className="min-w-0 flex-1 truncate text-sm text-muted">
+                {generating ? "Your video is being made." : `${scenes.length} scenes · ${voiceName}’s voice`}
+              </p>
+            )}
             <Button
               size="sm"
               onClick={generating ? () => router.push(`/videos/${project.id}/video`) : makeVideo}
@@ -586,42 +615,46 @@ function SceneCard({
     if (v !== scene.narration) onChange({ ...scene, narration: v });
   }
 
-  const icon = "inline-flex size-10 items-center justify-center rounded-md text-taupe hover:bg-surface-warm/70 hover:text-espresso disabled:opacity-40 disabled:hover:bg-transparent";
+  const icon = {
+    size: "md",
+    tone: "muted",
+    className: "rounded-md hover:bg-surface-sunken/70 disabled:opacity-40 disabled:hover:bg-transparent",
+  } as const;
 
   return (
     <li
       aria-label={`Scene ${n}`}
       className={cn(
-        "relative flex flex-col rounded-xl border bg-surface shadow-[0_1px_2px_rgba(32,30,28,0.04)]",
-        changed ? "border-sand-gold" : "border-hairline",
+        "relative flex flex-col rounded-xl border bg-surface shadow-card",
+        changed ? "border-accent" : "border-line",
         regenerating && "opacity-70",
       )}
     >
       {changed && (
-        <span className="absolute -top-3 right-4 rounded-full bg-espresso-deep px-3 py-0.5 font-mono text-[11px] uppercase tracking-wider text-surface">
+        <span className="absolute -top-3 right-4 rounded-full bg-ink-strong px-3 py-0.5 font-mono text-[11px] uppercase tracking-wider text-on-ink">
           Updated
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-4 py-3 sm:px-5">
-        <button
-          type="button"
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 sm:px-5">
+        <Pressable
           onClick={onPlay}
           title="Play this scene in the preview"
           className={cn(
-            "inline-flex h-10 items-center gap-1.5 rounded px-2 font-mono text-xs font-semibold hover:ring-2 hover:ring-sand-gold/50",
-            playing ? "bg-espresso-deep text-surface" : changed ? "bg-sand-gold/50 text-espresso" : "bg-surface-warm text-espresso",
+            "inline-flex h-10 items-center gap-1.5 rounded px-2 font-mono text-xs font-semibold hover:ring-2 hover:ring-accent/50",
+            playing ? "bg-ink-strong text-on-ink" : changed ? "bg-accent/50 text-ink" : "bg-surface-sunken text-ink",
           )}
         >
           <Play className="size-3" aria-hidden />
           SC {String(n).padStart(2, "0")}
           <span className="sr-only">: play scene {n} in the preview</span>
-        </button>
-        <span className="font-mono text-xs uppercase tracking-wider text-taupe">{SCENE_LABELS[scene.type]}</span>
+        </Pressable>
+        <span className="font-mono text-xs uppercase tracking-wider text-muted">{SCENE_LABELS[scene.type]}</span>
         {scene.type === "stat" && <span className="font-display text-lg font-black">{scene.value}</span>}
         <label htmlFor={`scene-${n}-heading`} className="sr-only">
           Scene {n} heading
         </label>
-        <input
+        <Input
+          bare
           id={`scene-${n}-heading`}
           value={heading}
           maxLength={headingMax}
@@ -630,38 +663,48 @@ function SceneCard({
           onBlur={saveHeading}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           autoComplete="off"
-          className="min-w-40 flex-1 basis-40 rounded-md bg-transparent px-1 py-1 text-[17px] font-semibold text-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-sand-gold/50 disabled:opacity-100"
+          className="w-auto min-w-40 flex-1 basis-40 px-1 py-1 text-[17px] font-semibold disabled:opacity-100"
         />
-        <span className="ml-auto font-mono text-sm text-taupe">{sceneSeconds(scene).toFixed(1)} s</span>
+        <span className="ml-auto font-mono text-sm text-muted">{sceneSeconds(scene).toFixed(1)} s</span>
         <div className="-mr-2 flex items-center">
-          <button type="button" className={icon} disabled={busy} onClick={onRegenerate} title="New take on this scene">
-            {regenerating ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-            <span className="sr-only">New take on scene {n}</span>
-          </button>
-          <button type="button" className={icon} disabled={busy || index === 0} onClick={() => onMove(-1)} title="Move up">
-            <ArrowUp className="size-4" />
-            <span className="sr-only">Move scene {n} up</span>
-          </button>
-          <button type="button" className={icon} disabled={busy || index === count - 1} onClick={() => onMove(1)} title="Move down">
-            <ArrowDown className="size-4" />
-            <span className="sr-only">Move scene {n} down</span>
-          </button>
-          <button
-            type="button"
-            className={icon}
+          <IconButton
+            {...icon}
+            disabled={busy}
+            onClick={onRegenerate}
+            title="New take on this scene"
+            label={`New take on scene ${n}`}
+            icon={regenerating ? <Spinner /> : <RefreshCw className="size-4" />}
+          />
+          <IconButton
+            {...icon}
+            disabled={busy || index === 0}
+            onClick={() => onMove(-1)}
+            title="Move up"
+            label={`Move scene ${n} up`}
+            icon={<ArrowUp className="size-4" />}
+          />
+          <IconButton
+            {...icon}
+            disabled={busy || index === count - 1}
+            onClick={() => onMove(1)}
+            title="Move down"
+            label={`Move scene ${n} down`}
+            icon={<ArrowDown className="size-4" />}
+          />
+          <IconButton
+            {...icon}
             disabled={busy || count <= MIN_SCENES}
             onClick={onRemove}
             title={count <= MIN_SCENES ? `A storyboard needs at least ${MIN_SCENES} scenes` : "Delete scene"}
-          >
-            <Trash2 className="size-4" />
-            <span className="sr-only">Delete scene {n}</span>
-          </button>
+            label={`Delete scene ${n}`}
+            icon={<Trash2 className="size-4" />}
+          />
         </div>
       </div>
 
       <div className="px-4 py-4 sm:px-5">
         {regenerating ? (
-          <p className="flex items-center gap-2 text-[15px] text-taupe">
+          <p className="flex items-center gap-2 text-[15px] text-muted">
             <Loader2 className="size-4 animate-spin" aria-hidden /> Writing a new take…
           </p>
         ) : editing ? (
@@ -669,7 +712,8 @@ function SceneCard({
             <label htmlFor={`scene-${n}-narration`} className="sr-only">
               Scene {n} narration
             </label>
-            <textarea
+            <Textarea
+              bare
               id={`scene-${n}-narration`}
               autoFocus
               value={narration}
@@ -682,31 +726,30 @@ function SceneCard({
                   setEditing(false);
                 }
               }}
-              className="field-sizing-content min-h-16 w-full resize-none rounded-md bg-paper/60 px-2 py-1.5 text-[16px] leading-relaxed text-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-sand-gold/50"
+              className="field-sizing-content min-h-16 resize-none bg-canvas/60 px-2 py-1.5 text-[16px] leading-relaxed"
             />
           </>
         ) : (
-          <button
-            type="button"
+          <Pressable
             disabled={busy}
             onClick={() => setEditing(true)}
-            className="group -mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1.5 text-left text-[16px] leading-relaxed text-espresso hover:bg-paper/60 disabled:hover:bg-transparent"
+            className="group -mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1.5 text-left text-[16px] leading-relaxed text-ink hover:bg-canvas/60 disabled:hover:bg-transparent"
           >
             <span className="sr-only">Edit the narration of scene {n}: </span>
             &ldquo;
             {cueMarks(scene).map((w, i) => (
               <span key={i}>
                 {i > 0 && " "}
-                {w.cue ? <span className="underline decoration-sand-gold decoration-2 underline-offset-4">{w.word}</span> : w.word}
+                {w.cue ? <span className="underline decoration-accent decoration-2 underline-offset-4">{w.word}</span> : w.word}
               </span>
             ))}
             &rdquo;
-            <Pencil className="ml-2 inline size-3.5 text-taupe opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
-          </button>
+            <Pencil className="ml-2 inline size-3.5 text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+          </Pressable>
         )}
       </div>
 
-      <div className="flex items-start gap-2 border-t border-hairline px-4 py-3 font-mono text-xs text-taupe sm:px-5">
+      <div className="flex items-start gap-2 border-t border-line px-4 py-3 font-mono text-xs text-muted sm:px-5">
         <Eye className="mt-px size-4 shrink-0" aria-hidden />
         <span className="flex-1 break-words">{sceneVisual(scene)}</span>
         <span className="hidden whitespace-nowrap uppercase tracking-wider sm:inline">
@@ -773,10 +816,10 @@ function ChatPanel({
                 <div
                   className={cn(
                     "flex max-w-[85%] flex-col gap-1 rounded-xl px-4 py-3 text-[15px] leading-relaxed",
-                    mine ? "bg-espresso-deep text-surface" : "border border-hairline bg-surface text-espresso",
+                    mine ? "bg-ink-strong text-on-ink" : "border border-line bg-surface text-ink",
                   )}
                 >
-                  <span className={cn("font-mono text-[11px] uppercase tracking-wider", mine ? "text-sand-gold" : "text-taupe")}>
+                  <span className={cn("font-mono text-[11px] uppercase tracking-wider", mine ? "text-accent-on-ink" : "text-muted")}>
                     {mine ? "You" : "ClipGuru"}
                   </span>
                   {text && <p className="whitespace-pre-wrap break-words">{text}</p>}
@@ -785,13 +828,13 @@ function ChatPanel({
                       <Check className="size-4" aria-hidden /> Saved as version {updated.data.version.version}
                     </span>
                   )}
-                  {m.metadata?.failed && <span className={cn("text-xs", mine ? "text-sand-gold" : "text-danger")}>Didn&apos;t get a reply. Try again.</span>}
+                  {m.metadata?.failed && <span className={cn("text-xs", mine ? "text-accent-on-ink" : "text-danger")}>Didn&apos;t get a reply. Try again.</span>}
                 </div>
               </li>
             );
           })}
           {waiting && (
-            <li className="flex items-center gap-2 text-sm text-taupe">
+            <li className="flex items-center gap-2 text-sm text-muted">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Thinking…
             </li>
           )}
@@ -809,20 +852,22 @@ function ChatPanel({
         <div className="flex flex-wrap items-center gap-2">
           <span className="eyebrow mr-1">Try</span>
           {EXAMPLES.map((s) => (
-            <button
+            <Chip
               key={s}
-              type="button"
+              look="solid"
+              selected={false}
+              aria-pressed={undefined}
               disabled={busy}
               onClick={() => onSend(s)}
-              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 text-sm text-espresso hover:border-taupe/40 disabled:opacity-60"
+              className="flex min-h-10 items-center gap-1.5 px-3 text-sm"
             >
-              <Sparkles className="size-4 text-taupe" aria-hidden /> {s}
-            </button>
+              <Sparkles className="size-4 text-muted" aria-hidden /> {s}
+            </Chip>
           ))}
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-3 shadow-[0_8px_24px_-12px_rgba(32,30,28,0.25)] lg:sticky lg:bottom-6">
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 shadow-raised lg:sticky lg:bottom-6">
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -833,8 +878,9 @@ function ChatPanel({
           <label htmlFor="storyboard-chat-input" className="sr-only">
             Ask for changes
           </label>
-          <Sparkles className="mb-3.5 ml-1 hidden size-4 shrink-0 text-taupe sm:block" aria-hidden />
-          <textarea
+          <Sparkles className="mb-3.5 ml-1 hidden size-4 shrink-0 text-muted sm:block" aria-hidden />
+          <Textarea
+            bare
             id="storyboard-chat-input"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -842,25 +888,20 @@ function ChatPanel({
             maxLength={CHAT_TEXT_MAX}
             rows={1}
             placeholder="Ask for changes, e.g. make scene 3 simpler…"
-            className="field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-[15px] placeholder:text-taupe/70 focus:outline-none"
+            className="field-sizing-content max-h-40 min-h-11 resize-none rounded-none px-2 py-2.5 focus-visible:ring-0"
           />
-          <button
-            type="submit"
-            disabled={busy || !draft.trim()}
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-espresso-deep px-4 text-sm font-medium text-surface hover:bg-espresso disabled:opacity-50"
-          >
-            Send {busy && !undoing ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
-          </button>
+          <Button type="submit" size="sm" disabled={busy || !draft.trim()} className="h-11 shrink-0 px-4 disabled:bg-ink-strong disabled:opacity-50 sm:h-11">
+            Send {busy && !undoing ? <Spinner /> : <ArrowUp className="size-4" />}
+          </Button>
         </form>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2">
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+          <TextButton
             disabled={busy || !canUndo}
             onClick={onUndo}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 font-mono text-xs uppercase tracking-wide text-taupe hover:text-espresso disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 font-mono text-xs font-normal uppercase tracking-wide hover:no-underline"
           >
-            {undoing ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Undo last change
-          </button>
+            {undoing ? <Spinner /> : <Undo2 className="size-4" />} Undo last change
+          </TextButton>
           <div className="px-2">{saveStatus}</div>
         </div>
       </div>
@@ -878,8 +919,8 @@ function VoicePicker({ value, disabled, onPick }: { value: string; disabled: boo
           <label
             key={v.id}
             className={cn(
-              "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border bg-surface px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sand-gold/50",
-              on ? "border-sand-gold" : "border-hairline hover:border-taupe/40",
+              "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border bg-surface px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus",
+              on ? "border-accent" : "border-line hover:border-muted/40",
               disabled && "cursor-not-allowed opacity-70",
             )}
           >
@@ -892,19 +933,19 @@ function VoicePicker({ value, disabled, onPick }: { value: string; disabled: boo
               onChange={() => onPick(v.id)}
               className="sr-only"
             />
-            <span className="flex size-10 items-center justify-center rounded-full bg-surface-warm text-taupe" aria-hidden>
+            <span className="flex size-10 items-center justify-center rounded-full bg-surface-sunken text-muted" aria-hidden>
               <Mic className="size-4" />
             </span>
             <span className="flex flex-1 flex-col">
               <span className="font-medium">{v.name}</span>
-              <span className="text-sm text-taupe">
+              <span className="text-sm text-muted">
                 {v.accent} {v.gender} · {v.description}
               </span>
             </span>
             <span
               className={cn(
                 "flex size-5 items-center justify-center rounded-full border",
-                on ? "border-espresso-deep bg-espresso-deep text-surface" : "border-hairline",
+                on ? "border-ink-strong bg-ink-strong text-on-ink" : "border-line",
               )}
               aria-hidden
             >

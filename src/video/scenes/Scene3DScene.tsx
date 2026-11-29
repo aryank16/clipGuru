@@ -5,7 +5,8 @@ import { theme } from "../theme";
 import { Heading } from "../components/Text";
 import { useEnter } from "../components/anim";
 import { spreadCues } from "../three/cues";
-import { useCueFrames, type SceneProps } from "./common";
+import { useCueFrames, useSceneFrames, type SceneProps } from "./common";
+import { MODELS, ModelShot, type ModelId } from "../three/models";
 import { Impact } from "../three/Impact";
 import { Orbit } from "../three/Orbit";
 import { Globe } from "../three/Globe";
@@ -39,6 +40,19 @@ const Chip: React.FC<{ text: string; at: number; current: boolean; small: boolea
   );
 };
 
+/** Roughly how many lines the heading wraps to (72 px bold in a 900 px box: about 22 characters a line). */
+export function headingLines(text: string, perLine = 22): number {
+  let lines = 1;
+  let len = 0;
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (len && len + 1 + w.length > perLine) {
+      lines++;
+      len = w.length;
+    } else len += (len ? 1 : 0) + w.length;
+  }
+  return lines;
+}
+
 /** A ready-made 3D shot, with the heading above and each item's chip below as it appears in 3D. */
 export const Scene3DScene: React.FC<SceneProps<T>> = ({ scene, timing }) => {
   const frame = useCurrentFrame();
@@ -52,10 +66,15 @@ export const Scene3DScene: React.FC<SceneProps<T>> = ({ scene, timing }) => {
   const chars = scene.items.reduce((a, i) => a + i.label.length, 0);
   const small = chars > 30 || n > 3;
   const twoRows = n > 2 && chars > 36;
-  const Shot = { impact: Impact, orbit: Orbit, globe: Globe, molecule: Molecule, stack: Stack }[scene.preset];
+  const frames = useSceneFrames(timing);
+  const preset = scene.preset;
+  const Shot = preset in MODELS ? null : { impact: Impact, orbit: Orbit, globe: Globe, molecule: Molecule, stack: Stack }[preset as "orbit"];
   return (
     <AbsoluteFill>
-      <Shot cues={cues} />
+      {/* A 3-line heading reaches down into the 3D view: shrink the shot towards its bottom edge. */}
+      <AbsoluteFill style={headingLines(scene.heading) >= 3 ? { transform: "scale(0.78)", transformOrigin: "50% 1250px" } : undefined}>
+        {Shot ? <Shot cues={cues} /> : <ModelShot model={preset as ModelId} cues={cues} frames={frames} />}
+      </AbsoluteFill>
       <Heading text={scene.heading} />
       <div
         style={{

@@ -8,7 +8,7 @@ export type SaveState = "idle" | "saving" | "saved" | "error";
 
 /** PATCH /api/me. Throws with the server's message (first field error, else the error message). */
 export async function patchMe(
-  body: Partial<Pick<Me, "name" | "timeZone" | "defaultVoiceId">> & { onboarded?: true },
+  body: Partial<Pick<Me, "name" | "timeZone" | "defaultVoiceId" | "theme">> & { onboarded?: true },
 ): Promise<Me> {
   const res = await fetch("/api/me", {
     method: "PATCH",
@@ -21,7 +21,7 @@ export async function patchMe(
 }
 
 export function Status({ state, error }: { state: SaveState; error?: string | null }) {
-  if (state === "saving") return <span className="text-sm text-taupe">Saving…</span>;
+  if (state === "saving") return <span className="text-sm text-muted">Saving…</span>;
   if (state === "saved")
     return (
       <span className="flex items-center gap-1.5 text-sm text-success" role="status">

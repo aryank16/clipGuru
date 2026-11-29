@@ -1,3 +1,4 @@
+import { renderSvc } from "@/lib/render";
 import { renderRepo } from "@/lib/render/repo";
 import { deleteFiles } from "@/lib/maintenance";
 import { pendingDeletions } from "@/lib/pending-deletions";
@@ -14,18 +15,19 @@ import { instagramRepo } from "@/lib/instagram/repo";
 import { postsRepo } from "@/lib/posts/repo";
 import { projectsRepo } from "@/lib/projects/repo";
 import { requireApiSession } from "@/lib/session";
+import { THEME_COOKIE } from "@/lib/theme";
 
-/** GET /api/me — the signed-in user and their Instagram link. Limits fill in later. */
+/** GET /api/me — the signed-in user, their Instagram link, and this month's video count. */
 export const GET = route(async (req) => {
   const { user } = await requireApiSession(req);
   return json({
     user: toMe(user),
     instagram: await instagramSvc().status(user.id),
-    limits: { rendersRunning: 0, rendersToday: 0, maxRunning: 3, maxPerDay: 10 },
+    videos: await renderSvc().usage(user.id),
   });
 });
 
-/** PATCH /api/me — name, time zone, default voice, onboarded. */
+/** PATCH /api/me — name, time zone, default voice, theme, onboarded. */
 export const PATCH = route(async (req) => {
   const { user } = await requireApiSession(req);
   const { onboarded, ...rest } = await parseBody(req, patchMeBody);
@@ -60,5 +62,7 @@ export const DELETE = route(async (req) => {
   for (const name of SESSION_COOKIES) {
     res.cookies.set(name, "", { maxAge: 0, path: "/", secure: name.startsWith("__Secure-") });
   }
+  res.cookies.set(THEME_COOKIE, "", { maxAge: 0, path: "/" }); // the next person on this browser starts from the default
+
   return res;
 });
