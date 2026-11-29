@@ -49,8 +49,9 @@ export function InstallSection() {
             </ol>
           ) : state === "manual" ? (
             <p className="text-sm">
-              In Chrome or Edge, click the install icon at the right end of the address bar. In Safari on a Mac, choose
-              File → Add to Dock. On an iPhone or iPad, open ClipGuru in Safari and tap Share → Add to Home Screen.
+              On Android, open the Chrome menu (⋮) and tap Install app. On a computer, click the install icon at the right
+              end of the Chrome or Edge address bar, or in Safari on a Mac choose File → Add to Dock. On an iPhone or iPad,
+              open ClipGuru in Safari and tap Share → Add to Home Screen.
             </p>
           ) : null}
         </>
