@@ -205,6 +205,18 @@ describe("voiceover service", () => {
     expect((await svc().create(A, project.id)).reused).toBe(false);
   });
 
+  it("records itself when the first request fails while it waits", async () => {
+    const { project } = await projectWithStoryboard();
+    let fail!: (e: Error) => void;
+    const slowBroken = { model: tts.fakeTts.model, synthesize: () => new Promise<never>((_, rej) => (fail = rej)) };
+    const first = svc({ tts: () => slowBroken }).create(A, project.id).catch((e) => e);
+    await new Promise((r) => setTimeout(r, 20)); // first holds the claim
+    const second = svc({ wait: () => new Promise((r) => setTimeout(r, 20)) }).create(A, project.id);
+    fail(new Error("down"));
+    expect(await first).toMatchObject({ code: "VOICE_UNAVAILABLE" });
+    expect((await second).reused).toBe(false);
+  });
+
   it("gives up waiting with a clear message when the other recording never finishes", async () => {
     const { project } = await projectWithStoryboard();
     const sb = (await sbRepo.memoryStoryboards.get(A, project.id, 1))!;

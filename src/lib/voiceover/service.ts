@@ -102,14 +102,19 @@ export function voiceoverService({ projects, storyboards, voiceovers, storage, t
 
       // One recording per narration: a second request (a double click, a second tab) waits for the first
       // one's result instead of paying ElevenLabs again.
-      if (!(await voiceovers.claim(projectId, hash, new Date(t.getTime() + CLAIM_MS), t))) {
-        for (let waited = 0; waited < WAIT_MS; waited += POLL_MS) {
-          await wait(POLL_MS);
-          const done = await voiceovers.findByHash(userId, projectId, hash);
-          if (done) return { voiceover: toVoiceover(done, voiceName(done.voiceId)), reused: true };
-        }
-        throw new ApiError("VOICE_UNAVAILABLE", "The voice is still being recorded. Try again in a minute.");
+      // If the first request fails it frees the claim, and the waiting one records instead.
+      const claim = () => {
+        const at = now();
+        return voiceovers.claim(projectId, hash, new Date(at.getTime() + CLAIM_MS), at);
+      };
+      let claimed = await claim();
+      for (let waited = 0; !claimed && waited < WAIT_MS; waited += POLL_MS) {
+        await wait(POLL_MS);
+        const done = await voiceovers.findByHash(userId, projectId, hash);
+        if (done) return { voiceover: toVoiceover(done, voiceName(done.voiceId)), reused: true };
+        claimed = await claim();
       }
+      if (!claimed) throw new ApiError("VOICE_UNAVAILABLE", "The voice is still being recorded. Try again in a minute.");
       try {
         return await record();
       } finally {

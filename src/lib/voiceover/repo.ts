@@ -87,7 +87,16 @@ const mongoRepo: VoiceoverRepo = {
     }
     // Held already: take it over only if that claim has expired (its request died mid-recording).
     const r = await locks().updateOne({ _id, expiresAt: { $lte: now } }, { $set: { expiresAt: until } });
-    return r.modifiedCount === 1;
+    if (r.modifiedCount === 1) return true;
+    if (r.matchedCount === 1) return false;
+    // Nothing matched: still held, or freed (released / swept by TTL) a moment ago. One more insert decides.
+    try {
+      await locks().insertOne({ _id, expiresAt: until });
+      return true;
+    } catch (err) {
+      if (err instanceof MongoServerError && err.code === 11000) return false;
+      throw err;
+    }
   },
 
   async release(projectId, hash) {

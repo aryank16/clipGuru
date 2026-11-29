@@ -142,6 +142,7 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
       focusNext.current = undo.project.id;
       await refresh(filter, query.trim());
     } catch {
+      focusNext.current = null;
       setError("Couldn't bring that video back.");
     }
   }
