@@ -122,6 +122,9 @@ export function voiceoverService({ projects, storyboards, voiceovers, storage, t
       }
 
       async function record(): Promise<{ voiceover: Voiceover; reused: boolean }> {
+        // A request that finished just before we got the claim may have saved it already.
+        const saved = await voiceovers.findByHash(userId, projectId, hash);
+        if (saved) return { voiceover: toVoiceover(saved, voiceName(saved.voiceId)), reused: true };
         let rec;
         try {
           rec = await voice.synthesize(text, p.voiceId, speed);
