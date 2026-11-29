@@ -1,4 +1,4 @@
-/* Generated from src/design/tokens.ts (contract v1.1.2) by `npm run tokens`. Do not edit by hand. */
+/* Generated from src/design/tokens.ts (contract v1.1.3) by `npm run tokens`. Do not edit by hand. */
 
 @theme inline {
   --color-canvas: var(--cg-canvas);
@@ -34,7 +34,7 @@
 }
 
 :root {
-  --cg-tokens-version: "1.1.2";
+  --cg-tokens-version: "1.1.3";
   color-scheme: light;
   --cg-canvas: #f4f1ed;
   --cg-surface: #fbf9f6;
@@ -46,7 +46,7 @@
   --cg-ink-strong-hover: #201e1c;
   --cg-on-ink: #fbf9f6;
   --cg-accent-on-ink: #e9c79e;
-  --cg-muted: #72665e;
+  --cg-muted: #6f635b;
   --cg-accent: #e9c79e;
   --cg-on-accent: #201e1c;
   --cg-focus: #a8763a;
@@ -75,7 +75,7 @@
   --cg-ink-strong-hover: #201e1c;
   --cg-on-ink: #fbf9f6;
   --cg-accent-on-ink: #e9c79e;
-  --cg-muted: #72665e;
+  --cg-muted: #6f635b;
   --cg-accent: #e9c79e;
   --cg-on-accent: #201e1c;
   --cg-focus: #a8763a;
@@ -191,7 +191,7 @@
   --cg-ink-strong-hover: #201e1c;
   --cg-on-ink: #fbf9f6;
   --cg-accent-on-ink: #e9c79e;
-  --cg-muted: #72665e;
+  --cg-muted: #6f635b;
   --cg-accent: #e9c79e;
   --cg-on-accent: #201e1c;
   --cg-focus: #a8763a;

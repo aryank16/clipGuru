@@ -26,6 +26,9 @@ import { VideoCard } from "./video-card";
 
 const UNDO_MS = 10_000;
 
+/** A pending focus move gives up after 5 s, so it can never jump focus much later. */
+const focusDeadline = () => Date.now() + 5000;
+
 type Undo = { project: Project; timer: ReturnType<typeof setTimeout> };
 
 /** My videos: filter tabs, search, the card grid and the card actions. */
@@ -42,7 +45,7 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
   const firstRun = useRef(true);
   const root = useRef<HTMLDivElement>(null);
   /** Where keyboard focus goes once the grid has re-rendered: a card's id, or "next:<index>" after a delete. */
-  const focusNext = useRef<string | null>(null);
+  const focusNext = useRef<{ target: string; until: number } | null>(null);
   const requestId = useRef(0);
 
   const refresh = useCallback(async (f: ProjectFilter, q: string) => {
@@ -103,25 +106,31 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
   // A deleted card takes its menu (and keyboard focus) with it: put focus on the card that took its place,
   // or the one before, or the New video button when the grid is empty. After Undo, focus the restored card.
   useEffect(() => {
-    const target = focusNext.current;
-    if (!target || !root.current) return;
-    focusNext.current = null;
+    const pending = focusNext.current;
+    if (!pending || !root.current) return;
+    if (Date.now() > pending.until) {
+      focusNext.current = null;
+      return;
+    }
     const cards = [...root.current.querySelectorAll<HTMLElement>("article > a:first-child")];
-    let el: HTMLElement | null | undefined;
-    if (target.startsWith("next:")) {
-      const i = Number(target.slice(5));
+    let el: HTMLElement | undefined;
+    if (pending.target.startsWith("next:")) {
+      const i = Number(pending.target.slice(5));
       // The header's New video button is hidden on phones; use whichever one is on screen.
       const newVideo = [...root.current.querySelectorAll<HTMLElement>('a[href="/new"]')].find((a) => a.offsetParent);
       el = cards[i] ?? cards[i - 1] ?? newVideo;
     } else {
-      el = cards.find((a) => a.getAttribute("href") === `/videos/${target}`);
+      el = cards.find((a) => a.getAttribute("href") === `/videos/${pending.target}`);
     }
-    el?.focus();
-  }, [items]);
+    // Not on screen yet (the empty-grid message appears once the counts arrive): try again on the next render.
+    if (!el) return;
+    focusNext.current = null;
+    el.focus();
+  });
 
   async function remove(p: Project) {
     const index = items.findIndex((x) => x.id === p.id);
-    if (root.current?.contains(document.activeElement)) focusNext.current = `next:${Math.max(0, index)}`;
+    if (root.current?.contains(document.activeElement)) focusNext.current = { target: `next:${Math.max(0, index)}`, until: focusDeadline() };
     setItems((prev) => prev.filter((x) => x.id !== p.id));
     try {
       await projectsApi.remove(p.id);
@@ -139,7 +148,7 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
     setUndo(null);
     try {
       await projectsApi.restore(undo.project.id);
-      focusNext.current = undo.project.id;
+      focusNext.current = { target: undo.project.id, until: focusDeadline() };
       await refresh(filter, query.trim());
     } catch {
       focusNext.current = null;

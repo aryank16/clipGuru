@@ -11,7 +11,7 @@
  * is added. Major: a token is renamed or removed (every screen and theme must follow).
  */
 
-export const TOKENS_VERSION = "1.1.2";
+export const TOKENS_VERSION = "1.1.3";
 
 /** Semantic colour roles. Names say what a colour is for, never what it looks like. */
 export const COLOR_TOKENS = [
@@ -107,7 +107,7 @@ export const atelierLight: Theme = {
     "ink-strong-hover": "#201e1c",
     "on-ink": "#fbf9f6",
     "accent-on-ink": "#e9c79e",
-    muted: "#72665e", // 4.9:1 on canvas (WCAG AA)
+    muted: "#6f635b", // 5.2:1 on canvas, 4.7:1 on surface-sunken (WCAG AA)
     accent: "#e9c79e",
     "on-accent": "#201e1c",
     progress: "#ff933c",
