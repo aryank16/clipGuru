@@ -108,7 +108,9 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
   useEffect(() => {
     const pending = focusNext.current;
     if (!pending || !root.current) return;
-    if (Date.now() > pending.until) {
+    // Only while focus is lost (on the page body): never take it from where the person has moved it since.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!lost || Date.now() > pending.until) {
       focusNext.current = null;
       return;
     }
