@@ -53,6 +53,18 @@ export function headingLines(text: string, perLine = 22): number {
   return lines;
 }
 
+/**
+ * Heading size for a 3D scene: the largest of 72/64/56 px that keeps it to two lines, so it stays clear of
+ * the shot. A heading that still needs three lines at 56 px also shrinks the shot (below).
+ */
+export function heading3dSize(text: string): { size: number; lines: number } {
+  for (const size of [72, 64, 56]) {
+    const lines = headingLines(text, Math.floor((22 * 72) / size));
+    if (lines <= 2 || size === 56) return { size, lines };
+  }
+  return { size: 56, lines: 3 };
+}
+
 /** A ready-made 3D shot, with the heading above and each item's chip below as it appears in 3D. */
 export const Scene3DScene: React.FC<SceneProps<T>> = ({ scene, timing }) => {
   const frame = useCurrentFrame();
@@ -68,14 +80,15 @@ export const Scene3DScene: React.FC<SceneProps<T>> = ({ scene, timing }) => {
   const twoRows = n > 2 && chars > 36;
   const frames = useSceneFrames(timing);
   const preset = scene.preset;
+  const head = heading3dSize(scene.heading);
   const Shot = preset in MODELS ? null : { impact: Impact, orbit: Orbit, globe: Globe, molecule: Molecule, stack: Stack }[preset as "orbit"];
   return (
     <AbsoluteFill>
       {/* A 3-line heading reaches down into the 3D view: shrink the shot towards its bottom edge. */}
-      <AbsoluteFill style={headingLines(scene.heading) >= 3 ? { transform: "scale(0.78)", transformOrigin: "50% 1250px" } : undefined}>
+      <AbsoluteFill style={head.lines >= 3 ? { transform: "scale(0.78)", transformOrigin: "50% 1250px" } : undefined}>
         {Shot ? <Shot cues={cues} /> : <ModelShot model={preset as ModelId} cues={cues} frames={frames} />}
       </AbsoluteFill>
-      <Heading text={scene.heading} />
+      <Heading text={scene.heading} size={head.size} />
       <div
         style={{
           position: "absolute",

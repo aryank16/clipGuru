@@ -7,7 +7,7 @@ import { transitionAfter } from "./components/motion";
 import { increasing, MIN_BEAT, spreadCues } from "./three/cues";
 import { MODELS } from "./three/models";
 import { timeline } from "./three/Highway";
-import { headingLines } from "./scenes/Scene3DScene";
+import { heading3dSize, headingLines } from "./scenes/Scene3DScene";
 import { PRESETS_3D } from "@/lib/storyboard/types";
 
 describe("3D model library", () => {
@@ -29,6 +29,15 @@ describe("3D model library", () => {
     expect(headingLines("Inside a cell")).toBe(1);
     expect(headingLines("The pump that never stops")).toBe(2);
     expect(headingLines("A much longer heading that runs to three full lines here")).toBe(3);
+  });
+
+  it("shrinks a long 3D heading to two lines before shrinking the shot", () => {
+    expect(heading3dSize("Inside a cell")).toEqual({ size: 72, lines: 1 });
+    // Three lines at 72 px, two at 64 px.
+    expect(headingLines("Why the ocean tides rise and fall twice a day")).toBe(3);
+    expect(heading3dSize("Why the ocean tides rise and fall twice a day")).toEqual({ size: 64, lines: 2 });
+    // Still three lines at the smallest size, so the shot shrinks too.
+    expect(heading3dSize("How tiny cells in our body keep the heart pumping all day")).toEqual({ size: 56, lines: 3 });
   });
 
   it("lands the hit inside a short scene with one late cue", () => {
