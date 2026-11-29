@@ -1,5 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Anybody, JetBrains_Mono, Public_Sans } from "next/font/google";
+import { ServiceWorkerSetup } from "@/components/pwa/service-worker-setup";
+import { SYSTEM_THEMES } from "@/design/tokens";
+import { installCaptureScript } from "@/lib/pwa";
 import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -22,6 +25,17 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: { default: "ClipGuru", template: "%s · ClipGuru" },
   description: "Explain anything in 90 seconds. Idea to AI explainer video to Instagram.",
+  applicationName: "ClipGuru",
+  // Installed on an iPhone or iPad (Share → Add to Home Screen): open full screen with a normal status bar.
+  appleWebApp: { capable: true, title: "ClipGuru", statusBarStyle: "default" },
+};
+
+export const viewport: Viewport = {
+  // Browser bar colour on phones: the default theme's page colour, light or dark with the device.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: SYSTEM_THEMES.light.colors.canvas },
+    { media: "(prefers-color-scheme: dark)", color: SYSTEM_THEMES.dark.colors.canvas },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -33,9 +47,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript + installCaptureScript }} />
       </head>
-      <body className="min-h-full bg-canvas text-ink">{children}</body>
+      <body className="min-h-full bg-canvas text-ink">
+        {children}
+        <ServiceWorkerSetup />
+      </body>
     </html>
   );
 }

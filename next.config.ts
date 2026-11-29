@@ -8,6 +8,18 @@ const nextConfig: NextConfig = {
     "/api/inngest": ["./.remotion-bundle/**/*"],
   },
   partialPrefetching: true,
+  // The service worker must never be cached, so a fix to it reaches installed apps on the next visit.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
