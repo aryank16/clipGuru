@@ -185,6 +185,43 @@ describe("voiceover service", () => {
     expect(a.voiceover.id).toBe(b.voiceover.id);
     expect(await repo.memoryVoiceovers.countSince(A, new Date(0))).toBe(1);
   });
+
+  it("pays for a recording once when two requests arrive together (double click)", async () => {
+    const { project } = await projectWithStoryboard();
+    const synth = vi.spyOn(tts.fakeTts, "synthesize");
+    synth.mockClear();
+    const fast = svc({ wait: () => new Promise((r) => setTimeout(r, 50)) });
+    const [a, b] = await Promise.all([fast.create(A, project.id), fast.create(A, project.id)]);
+    expect(synth).toHaveBeenCalledTimes(1);
+    expect(a.voiceover.id).toBe(b.voiceover.id);
+    expect([a.reused, b.reused].sort()).toEqual([false, true]);
+    synth.mockRestore();
+  });
+
+  it("frees the claim when a recording fails, so the next try records again", async () => {
+    const { project } = await projectWithStoryboard();
+    const broken = { model: tts.fakeTts.model, synthesize: () => Promise.reject(new Error("down")) };
+    await expect(svc({ tts: () => broken }).create(A, project.id)).rejects.toMatchObject({ code: "VOICE_UNAVAILABLE" });
+    expect((await svc().create(A, project.id)).reused).toBe(false);
+  });
+
+  it("gives up waiting with a clear message when the other recording never finishes", async () => {
+    const { project } = await projectWithStoryboard();
+    const sb = (await sbRepo.memoryStoryboards.get(A, project.id, 1))!;
+    const hash = svcMod.hashOf(project.voiceId, tts.fakeTts.model, svcMod.speedFor(svcMod.narrationOf(sb.storyboard)), svcMod.narrationOf(sb.storyboard));
+    expect(await repo.memoryVoiceovers.claim(project.id, hash, new Date(Date.now() + 60_000), new Date())).toBe(true);
+    await expect(svc({ wait: async () => {} }).create(A, project.id)).rejects.toMatchObject({
+      code: "VOICE_UNAVAILABLE",
+      message: expect.stringContaining("still being recorded"),
+    });
+  });
+
+  it("takes over a claim whose request died", async () => {
+    const t0 = new Date("2026-11-29T12:00:00Z");
+    expect(await repo.memoryVoiceovers.claim("p", "h", new Date(t0.getTime() + 1000), t0)).toBe(true);
+    expect(await repo.memoryVoiceovers.claim("p", "h", new Date(t0.getTime() + 5000), t0)).toBe(false);
+    expect(await repo.memoryVoiceovers.claim("p", "h", new Date(t0.getTime() + 9000), new Date(t0.getTime() + 2000))).toBe(true);
+  });
 });
 
 describe("voices", () => {

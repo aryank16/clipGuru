@@ -26,9 +26,16 @@ type Deps = {
   storage: () => Storage;
   tts: () => Tts;
   now?: () => Date;
+  wait?: (ms: number) => Promise<void>;
 };
 
 const DAY_MS = 24 * 3600 * 1000;
+/** How long one request may hold the right to record a narration (well past the route's 60 s limit). */
+const CLAIM_MS = 2 * 60 * 1000;
+/** A second request for the same narration waits this long for the first one to finish, checking every POLL_MS. */
+const WAIT_MS = 45 * 1000;
+const POLL_MS = 1500;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The whole narration, scene by scene, as one text (so audio words line up with storyboard words). */
 export const narrationOf = (sb: Storyboard) => sb.scenes.map((s) => s.narration.trim().replace(/\s+/g, " ")).join(" ");
@@ -49,7 +56,7 @@ const voiceName = (id: string) => VOICES.find((v) => v.id === id)?.name ?? "Narr
  * ElevenLabs reads the whole narration once, the MP3 goes to R2, and the result is reused for as
  * long as the narration, voice, model and speed stay the same.
  */
-export function voiceoverService({ projects, storyboards, voiceovers, storage, tts, now = () => new Date() }: Deps) {
+export function voiceoverService({ projects, storyboards, voiceovers, storage, tts, now = () => new Date(), wait = sleep }: Deps) {
   async function target(userId: string, projectId: string, version?: number) {
     const p = await projects.get(userId, projectId);
     if (!p) throw new ApiError("NOT_FOUND");
@@ -93,56 +100,74 @@ export function voiceoverService({ projects, storyboards, voiceovers, storage, t
       }
       const files = storage();
 
-      let rec;
-      try {
-        rec = await voice.synthesize(text, p.voiceId, speed);
-      } catch (err) {
-        console.error("[voiceover] recording failed", err);
-        if (err instanceof VoiceQuotaError) {
-          throw new ApiError(
-            "VOICE_CREDITS_USED_UP",
-            "ClipGuru's voice credits for this month are used up, so new voiceovers can't be recorded yet. Videos you already made still work.",
-          );
+      // One recording per narration: a second request (a double click, a second tab) waits for the first
+      // one's result instead of paying ElevenLabs again.
+      if (!(await voiceovers.claim(projectId, hash, new Date(t.getTime() + CLAIM_MS), t))) {
+        for (let waited = 0; waited < WAIT_MS; waited += POLL_MS) {
+          await wait(POLL_MS);
+          const done = await voiceovers.findByHash(userId, projectId, hash);
+          if (done) return { voiceover: toVoiceover(done, voiceName(done.voiceId)), reused: true };
         }
-        throw new ApiError("VOICE_UNAVAILABLE", "Couldn't record the voice just now. Try again in a minute.");
+        throw new ApiError("VOICE_UNAVAILABLE", "The voice is still being recorded. Try again in a minute.");
       }
-      if (!rec.words.length) throw new ApiError("VOICE_UNAVAILABLE", "The recording came back empty. Try again.");
-
-      const ext = rec.contentType === "audio/mpeg" ? "mp3" : "wav";
-      const audioKey = `users/${userId}/projects/${projectId}/voice/${hash}.${ext}`;
       try {
-        await files.put(audioKey, rec.audio, rec.contentType);
-      } catch (err) {
-        console.error("[voiceover] saving the audio failed", err);
-        throw new ApiError("VOICE_UNAVAILABLE", "The voice was recorded but couldn't be saved. Try again in a minute.");
+        return await record();
+      } finally {
+        await voiceovers.release(projectId, hash).catch((err) => console.error("[voiceover] releasing the claim failed", err));
       }
 
-      const record: VoiceoverRecord = {
-        id: voiceovers.newId(),
-        userId,
-        projectId,
-        hash,
-        voiceId: p.voiceId,
-        model: voice.model,
-        speed,
-        audioKey,
-        contentType: rec.contentType,
-        words: rec.words,
-        durationSec: Math.round((rec.durationSec + TAIL_SEC) * 1000) / 1000,
-        wordMismatch: text.split(/\s+/).filter(Boolean).length - rec.words.length,
-        chars: text.length,
-        costUsd: Math.round(text.length * USD_PER_CHAR * 10000) / 10000,
-        createdAt: t,
-      };
-      if (record.wordMismatch !== 0) {
-        console.warn(`[voiceover] ${record.wordMismatch} word(s) differ between script and audio`, projectId);
+      async function record(): Promise<{ voiceover: Voiceover; reused: boolean }> {
+        let rec;
+        try {
+          rec = await voice.synthesize(text, p.voiceId, speed);
+        } catch (err) {
+          console.error("[voiceover] recording failed", err);
+          if (err instanceof VoiceQuotaError) {
+            throw new ApiError(
+              "VOICE_CREDITS_USED_UP",
+              "ClipGuru's voice credits for this month are used up, so new voiceovers can't be recorded yet. Videos you already made still work.",
+            );
+          }
+          throw new ApiError("VOICE_UNAVAILABLE", "Couldn't record the voice just now. Try again in a minute.");
+        }
+        if (!rec.words.length) throw new ApiError("VOICE_UNAVAILABLE", "The recording came back empty. Try again.");
+
+        const ext = rec.contentType === "audio/mpeg" ? "mp3" : "wav";
+        const audioKey = `users/${userId}/projects/${projectId}/voice/${hash}.${ext}`;
+        try {
+          await files.put(audioKey, rec.audio, rec.contentType);
+        } catch (err) {
+          console.error("[voiceover] saving the audio failed", err);
+          throw new ApiError("VOICE_UNAVAILABLE", "The voice was recorded but couldn't be saved. Try again in a minute.");
+        }
+
+        const record: VoiceoverRecord = {
+          id: voiceovers.newId(),
+          userId,
+          projectId,
+          hash,
+          voiceId: p.voiceId,
+          model: voice.model,
+          speed,
+          audioKey,
+          contentType: rec.contentType,
+          words: rec.words,
+          durationSec: Math.round((rec.durationSec + TAIL_SEC) * 1000) / 1000,
+          wordMismatch: text.split(/\s+/).filter(Boolean).length - rec.words.length,
+          chars: text.length,
+          costUsd: Math.round(text.length * USD_PER_CHAR * 10000) / 10000,
+          createdAt: t,
+        };
+        if (record.wordMismatch !== 0) {
+          console.warn(`[voiceover] ${record.wordMismatch} word(s) differ between script and audio`, projectId);
+        }
+        if (!(await voiceovers.insert(record))) {
+          // Another request recorded the same narration first; use that one.
+          const winner = await voiceovers.findByHash(userId, projectId, hash);
+          if (winner) return { voiceover: toVoiceover(winner, voiceName(winner.voiceId)), reused: true };
+        }
+        return { voiceover: toVoiceover(record, voiceName(record.voiceId)), reused: false };
       }
-      if (!(await voiceovers.insert(record))) {
-        // Another request recorded the same narration first; use that one.
-        const winner = await voiceovers.findByHash(userId, projectId, hash);
-        if (winner) return { voiceover: toVoiceover(winner, voiceName(winner.voiceId)), reused: true };
-      }
-      return { voiceover: toVoiceover(record, voiceName(record.voiceId)), reused: false };
     },
 
     /** The stored audio's record, for the audio route. */

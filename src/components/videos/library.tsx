@@ -40,6 +40,9 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const firstRun = useRef(true);
+  const root = useRef<HTMLDivElement>(null);
+  /** Where keyboard focus goes once the grid has re-rendered: a card's id, or "next:<index>" after a delete. */
+  const focusNext = useRef<string | null>(null);
   const requestId = useRef(0);
 
   const refresh = useCallback(async (f: ProjectFilter, q: string) => {
@@ -97,7 +100,28 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
     }
   }
 
+  // A deleted card takes its menu (and keyboard focus) with it: put focus on the card that took its place,
+  // or the one before, or the New video button when the grid is empty. After Undo, focus the restored card.
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target || !root.current) return;
+    focusNext.current = null;
+    const cards = [...root.current.querySelectorAll<HTMLElement>("article > a:first-child")];
+    let el: HTMLElement | null | undefined;
+    if (target.startsWith("next:")) {
+      const i = Number(target.slice(5));
+      // The header's New video button is hidden on phones; use whichever one is on screen.
+      const newVideo = [...root.current.querySelectorAll<HTMLElement>('a[href="/new"]')].find((a) => a.offsetParent);
+      el = cards[i] ?? cards[i - 1] ?? newVideo;
+    } else {
+      el = cards.find((a) => a.getAttribute("href") === `/videos/${target}`);
+    }
+    el?.focus();
+  }, [items]);
+
   async function remove(p: Project) {
+    const index = items.findIndex((x) => x.id === p.id);
+    if (root.current?.contains(document.activeElement)) focusNext.current = `next:${Math.max(0, index)}`;
     setItems((prev) => prev.filter((x) => x.id !== p.id));
     try {
       await projectsApi.remove(p.id);
@@ -115,6 +139,7 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
     setUndo(null);
     try {
       await projectsApi.restore(undo.project.id);
+      focusNext.current = undo.project.id;
       await refresh(filter, query.trim());
     } catch {
       setError("Couldn't bring that video back.");
@@ -126,7 +151,7 @@ export function VideoLibrary({ initial, initialCounts }: { initial: ListPage; in
   const searching = query.trim().length > 0;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div ref={root} className="flex flex-col gap-8">
       <PageHeader
         title="My videos"
         count={`${total} ${total === 1 ? "video" : "videos"}`}
